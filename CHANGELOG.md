@@ -5,7 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.5.0] - 2026-11-12
+
+### Added
+
+- **画の補正（傾き・台形）**: 据え置きで水平が出ない画、客席後方から撮って台形に写った舞台を
+  出力の段で直す（Edit → 画の補正...）
+  - **傾き補正**は水平にしたいものに沿って線を引く。**台形補正**は四隅をつまんで合わせる
+  - 傾きは「回した矩形の四隅を出力の四隅へ送る」射影変換の特殊な場合なので、内部では台形補正と
+    同じ 1 枚の `perspective` フィルタに寄せてある
+  - 「元の画 / 補正後」を左右に並べ、`QTransform.quadToQuad` で適用前に結果が見える
+  - 補正値は `SourceFile.transform` として `.vce.json` に入り、`vce-encode` / `vce-split` が適用する
+  - 幾何の実装は `chaptr/pipeline/geometry.py`（Qt 非依存）
+- **縦横比を出力に合わせる**（台形補正のロック）: 出力寸法は入力と同じなので、指定した四隅の比が
+  出力の比と違うと被写体が伸びる
+  - `比 1.857（出力 1.778）— 縦に 4.4% 伸びます` と伸び量を表示
+  - ロックを入れると四隅を内側へ詰めて歪みを消す（重心を保つ・縮める方向のみ・単軸）
+- **下段のダブルクリックでチャプター挿入**: 拡大表示（43 ms/px）で曲の入りを見ながらその位置に
+  章を立て、そのままタイトル入力へ移る
+  - 挿入位置は**1 打目の press 時点**の座標で決める。Qt は press → release → doubleclick の順に
+    送り、1 打目のシークで拡大区間が動くため、2 打目の座標から読むと少しずれた位置に入る
+  - 挿入は下段だけ。上段は全長を 1 画面に収めるので 1 px が数秒に相当し、誤挿入のほうが起きやすい
+
+### Changed
+
+- 版の定義を `chaptr/__init__.py` の `__version__` 1 箇所に集約（`chaptr/ui/app.py` の
+  `VERSION` 直書きを廃止）。`chaptr.spec` は既に `__version__` を読んでいた
+- チャプター挿入の経路を `MainWorkspace._insert_chapter_at_timeline` に一本化（追加ボタンと
+  ダブルクリックの両方がここを通る）。`source_index` 省略時は絶対時刻から逆引きするため、
+  複数ソースで選択中でないファイルの位置を指しても正しいローカル時刻が入る
+- README を現状に合わせて刷新（画の補正、プロジェクト保存、マウス操作の表、下段の追従は
+  ホバーではなく再生位置）
+- `INSTALL_FILES.md` を chaptr の実態に書き直し（改名前 `rehearsal-workflow` の記述だった）
+- `CLAUDE.md` を本リポジトリ（GUI）の内容に書き直し（改名時に CLI 側の記述が残っていた）
+
+### Fixed
+
+- **`save_project` が UI から呼べなかった**: `.vce.json` を書く唯一の経路なのに呼び出し元が 0 件で、
+  画の補正を適用しても `Ctrl+S`（`.txt`）では残らず、アプリを閉じた時点で消えていた
+  - File → **Save Project...**（Cmd+Opt+S / Ctrl+Alt+S）を追加
+  - `Ctrl+Shift+S` はスクリーンショット保存が使っている。`QAction` のショートカットは
+    `keyPressEvent` より先に発火して黙って奪うため `Ctrl+Alt+S` にし、衝突を禁じるテストを置いた
+
+### Removed
+
+- `scripts/install.sh` を退役（改名前の `bin/rehearsal-download` 等をコピーする内容で、
+  対象ファイルが存在せず実行すれば失敗した。`~/.zshrc` に無効な `autoload` 行も追記していた）
+
+## [2.4.0] - 2026-10-23
 
 ### Added
 
@@ -32,6 +79,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 再生中に区間メルスペクトログラムをメインスレッドで再計算していたため A/V 同期が崩れる問題を修正（再生中は再計算せず、停止時に描き直す）
 - 終了時に音声キャッシュスレッドが残り `QThread: Destroyed while thread is still running` で abort する問題を修正（cancel で ffmpeg を kill、待機を延長）
 - バックグラウンド起動時に波形キャッシュ用の ffmpeg が端末 stdin を握り SIGTTIN で固まる問題を修正（`-nostdin`）
+- **バイナリが起動しない 2 件**（`chaptr.spec`）
+  - numpy の収集漏れ（`numpy._core._exceptions` 等）。numpy は ImportError を
+    「source directory から import するな」に言い換えるので原因が読めない。`numpy._core` の
+    収集数 28 → 42
+  - stdlib `xml` を `excludes` に入れていたため `pkg_resources` → `plistlib` → `xml` で落ちていた
+    （PyInstaller のランタイムフック `pyi_rth_pkgres` の中で出るのでアプリ側を探しても見つからない）
+- `info_plist` の版が直書きで 2.1.27 のまま 4 版ぶん取り残されていた（`__version__` を読む形に）
+- 更新確認がアセットを拡張子だけで選んでいた（成果物が 2 アーキテクチャに増えた時点で壊れていた）。
+  arm64 機は Intel 版へフォールバックするが逆はしない
+- `QFileSystemModel` の非同期走査による不安定テスト（3/10 で失敗 → 0/10）
 
 ### Removed
 
@@ -179,20 +236,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## 改名前（rehearsal-workflow / media-scribe-workflow 期）の記録
 
-### コマンド一覧
-
-| コマンド | モジュール | 説明 |
-|----------|-----------|------|
-| chaptr | chaptr.py | 動画チャプター編集・書出 |
-| report-workflow | report_workflow.py | レポート生成ワークフロー |
-
-### インストール
-
-```bash
-pip install rehearsal-workflow
-```
+以下は本リポジトリが `chaptr` として分離される前の記録で、版番号は付いていません。
+当時の `pip install rehearsal-workflow` や `report-workflow` コマンドは**現在は存在しません**
+（導入手順は [README](README.md#installation) を参照）。書き出し CLI
+（`vce-encode` / `vce-split`）は
+[media-scribe-workflow](https://github.com/mashi727/media-scribe-workflow) に残っています。
 
 ---
 
