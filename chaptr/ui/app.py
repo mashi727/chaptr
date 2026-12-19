@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, QThread
 from PySide6.QtGui import QAction, QFont, QFontDatabase
 
+from .. import __version__
 from .main_workspace import MainWorkspace
 from .styles import app_stylesheet, Colors, Scale
 from .log_panel import LogLevel
@@ -126,7 +127,10 @@ class Chaptr(QMainWindow):
     単一画面 + ダイアログパターンのメインウィンドウ。
     """
 
-    VERSION = "2.4.0"
+    # 版の真の定義は chaptr/__init__.py の __version__ 1 箇所。ここに直書き
+    # すると必ずどちらかが取り残される（spec の info_plist が 2.1.27 のまま
+    # 4 版ぶん置き去りになった前例がある）。
+    VERSION = __version__
 
     def __init__(self, work_dir: Optional[Path] = None):
         super().__init__()
